@@ -5,14 +5,16 @@ import { FiTarget, FiUploadCloud } from "react-icons/fi";
 import { api } from "../../api.js";
 import { ScoreRing, SkillChips } from "../../components/jobs.jsx";
 import { Alert, EmptyState, Field, PageHeader } from "../../components/ui.jsx";
-import { formatDate, scoreTone } from "../../utils/format.js";
+import { formatDate, formatScore, scoreTone } from "../../utils/format.js";
 import { MatchPanel } from "../candidate/JobDetailsPage.jsx";
 
-const SOURCE_LABELS = {
-  uploaded: "Uploaded by you",
-  applicant: "Applicant",
-  "visible profile": "Visible profile",
-};
+// Privacy: the list only contains resumes you uploaded yourself and resumes
+// of candidates who applied to your jobs. An applicant's resume can only be
+// screened against the job(s) they applied for.
+function sourceLabel(resume) {
+  if (resume.source === "uploaded") return "Uploaded by you";
+  return `Applied for ${resume.job_titles.join(", ")}`;
+}
 
 export default function ScreeningPage() {
   const fileRef = useRef(null);
@@ -25,6 +27,23 @@ export default function ScreeningPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const selectedResume = resumes.find((resume) => String(resume.id) === resumeId);
+  // job_ids is null for your own uploads (any of your jobs).
+  const allowedJobs =
+    selectedResume && selectedResume.job_ids
+      ? jobs.filter((job) => selectedResume.job_ids.includes(job.id))
+      : jobs;
+
+  const chooseResume = (value) => {
+    setResumeId(value);
+    setResult(null);
+    const resume = resumes.find((item) => String(item.id) === value);
+    if (resume?.job_ids) {
+      // An applicant can only be screened for the job they applied to.
+      setJobId(resume.job_ids.length === 1 ? String(resume.job_ids[0]) : "");
+    }
+  };
 
   const loadResumes = () =>
     api.screenableResumes()
@@ -111,20 +130,19 @@ export default function ScreeningPage() {
 
           <Field
             label="Resume"
-            hint="Your uploads, applicants' resumes and candidates with visible profiles."
+            hint="Resumes you uploaded, and resumes of candidates who applied to your jobs."
           >
             {(id) => (
               <select
                 id={id}
                 value={resumeId}
-                onChange={(event) => setResumeId(event.target.value)}
+                onChange={(event) => chooseResume(event.target.value)}
               >
                 <option value="">Select a resume...</option>
 
                 {resumes.map((resume) => (
                   <option key={resume.id} value={resume.id}>
-                    {resume.candidate_name} · {resume.filename} (
-                    {SOURCE_LABELS[resume.source] || resume.source})
+                    {resume.candidate_name} · {resume.filename} ({sourceLabel(resume)})
                   </option>
                 ))}
               </select>
@@ -155,7 +173,14 @@ export default function ScreeningPage() {
             />
           </div>
 
-          <Field label="Job">
+          <Field
+            label="Job"
+            hint={
+              selectedResume?.job_ids
+                ? "Applicants can only be screened for the job they applied to."
+                : undefined
+            }
+          >
             {(id) => (
               <select
                 id={id}
@@ -164,7 +189,7 @@ export default function ScreeningPage() {
               >
                 <option value="">Select one of your active jobs...</option>
 
-                {jobs.map((job) => (
+                {allowedJobs.map((job) => (
                   <option key={job.id} value={job.id}>
                     {job.title} · {job.company}
                   </option>
@@ -192,7 +217,7 @@ export default function ScreeningPage() {
 
               <MatchPanel match={result.result} audience="recruiter" />
 
-              <h3>All skills found in resume</h3>
+              <h3>Skills used for this score</h3>
               <SkillChips skills={result.resume.skills} />
             </>
           ) : (
@@ -218,6 +243,7 @@ export default function ScreeningPage() {
                   <th>Text</th>
                   <th>Skills</th>
                   <th>Final</th>
+                  <th>Label</th>
                   <th>Date</th>
                 </tr>
               </thead>
@@ -233,16 +259,16 @@ export default function ScreeningPage() {
                       <span className="inline-score">
                         <ScoreRing
                           score={row.final_score}
+                          level={row.match_level}
                           size={34}
                           stroke={4}
                         />
-                        <span
-                          className={`match-label tone-${scoreTone(
-                            row.final_score
-                          )}`}
-                        >
-                          {row.final_score}%
-                        </span>
+                        <span>{formatScore(row.final_score)}</span>
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`match-label tone-${scoreTone(row.final_score, row.match_level)}`}>
+                        {row.match_label}
                       </span>
                     </td>
                     <td className="nowrap">

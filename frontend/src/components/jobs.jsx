@@ -2,7 +2,7 @@
 
 import { PiBrain, PiBuildings, PiGraduationCap } from "react-icons/pi";
 import { FiBarChart2, FiBriefcase, FiCheck, FiCode, FiMapPin, FiMonitor, FiPlus, FiWifi } from "react-icons/fi";
-import { scoreTone, skillLabel } from "../utils/format.js";
+import { formatScore, scoreTone, skillLabel } from "../utils/format.js";
 
 export const CATEGORY_STYLES = {
   "software-development": { icon: FiCode, tone: "blue" },
@@ -40,11 +40,12 @@ export function JobMeta({ job, showLevel = false }) {
   );
 }
 
-export function ScoreRing({ score, size = 76, stroke = 7 }) {
+export function ScoreRing({ score, level, size = 76, stroke = 7 }) {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const value = Math.max(0, Math.min(100, score ?? 0));
-  const tone = scoreTone(score);
+  const tone = scoreTone(score, level);
+  const text = formatScore(score);
 
   return (
     <div className={`score-ring tone-${tone}`} style={{ width: size, height: size }}>
@@ -61,20 +62,20 @@ export function ScoreRing({ score, size = 76, stroke = 7 }) {
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </svg>
-      <span className="ring-label" style={{ fontSize: Math.round(size * 0.24) }}>
-        {score === null || score === undefined ? "--" : `${Math.round(score)}%`}
+      <span className="ring-label" style={{ fontSize: Math.max(8, Math.round(size * 0.18)) }}>
+        {text}
       </span>
     </div>
   );
 }
 
-export function MatchScore({ score, label, size }) {
+export function MatchScore({ score, label, level, size }) {
   return (
     <div className="match-score">
-      <ScoreRing score={score} size={size} />
+      <ScoreRing score={score} level={level} size={size} />
       <div>
         <span className="match-score-title">Match Score</span>
-        <span className={`match-label tone-${scoreTone(score)}`}>{label || "Upload resume"}</span>
+        <span className={`match-label tone-${scoreTone(score, level)}`}>{label || "Upload resume"}</span>
       </div>
     </div>
   );
@@ -113,7 +114,7 @@ export function ScoreBreakdown({ match }) {
             <span>
               {row.label} <span className="muted">({row.weight})</span>
             </span>
-            <strong>{Math.round(row.points)} pts</strong>
+            <strong>{Number(row.points.toFixed(2))} / {row.max} pts</strong>
           </div>
           <div className="bar" role="img" aria-label={`${row.label} ${row.raw}%`}>
             <span className={`bar-fill bar-${row.tone}`} style={{ width: `${(row.points / row.max) * 100}%` }} />

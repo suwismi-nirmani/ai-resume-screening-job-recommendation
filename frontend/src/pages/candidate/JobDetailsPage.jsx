@@ -26,36 +26,43 @@ import {
 import { formatDate, scoreTone } from "../../utils/format.js";
 import { SaveButton } from "./RecommendedJobsPage.jsx";
 
-function matchMessage(score, audience) {
-  if (audience === "recruiter") {
-    if (score >= 55) return "Strong match: the resume covers the job's requirements well.";
-    if (score >= 40) return "Good match: worth reviewing. Check the missing skills.";
-    if (score >= 25) return "Partial match: the resume covers some of the requirements.";
-    return "Limited match: the resume has little overlap with this job.";
-  }
+// The message follows the match level, which the backend decides from BOTH
+// parts of the score. It describes the match only; it never predicts hiring.
+const MATCH_MESSAGES = {
+  candidate: {
+    strong: "Your resume and skills closely match this job: most required skills are present and the content is similar.",
+    good: "Your resume is a good match for this job. Adding the missing skills could make it stronger.",
+    partial: "Your resume partly matches this job. Review the missing skills before applying.",
+    low: "Your resume has little overlap with this job's requirements.",
+  },
+  recruiter: {
+    strong: "Strong match: the resume covers most required skills and is similar to the job description.",
+    good: "Good match: worth reviewing. Check the missing skills.",
+    partial: "Partial match: the resume covers some of the requirements.",
+    low: "Low match: the resume has little overlap with this job.",
+  },
+};
 
-  if (score >= 55) return "This job matches very well with your resume and skills. You have a strong chance of being shortlisted!";
-  if (score >= 40) return "This job is a good match for your resume. Adding the missing skills could make it even stronger.";
-  if (score >= 25) return "This job partly matches your resume. Review the missing skills before applying.";
-  return "This job has limited overlap with your resume. Consider it if you are open to learning new skills.";
+function matchMessage(level, audience) {
+  return (MATCH_MESSAGES[audience] || MATCH_MESSAGES.candidate)[level] || MATCH_MESSAGES.candidate.low;
 }
 
 export function MatchPanel({ match, audience = "candidate" }) {
   return (
     <>
       <div className="final-score">
-        <ScoreRing score={match.final_score} size={104} stroke={9} />
+        <ScoreRing score={match.final_score} level={match.match_level} size={104} stroke={9} />
         <div>
           <h2>Final Match Score</h2>
-          <p className={`match-label big tone-${scoreTone(match.final_score)}`}>
+          <p className={`match-label big tone-${scoreTone(match.final_score, match.match_level)}`}>
             {match.match_label}
           </p>
         </div>
       </div>
 
-      <div className={`match-message tone-${scoreTone(match.final_score)}`}>
+      <div className={`match-message tone-${scoreTone(match.final_score, match.match_level)}`}>
         <FiCheckCircle aria-hidden="true" />
-        <p>{matchMessage(match.final_score, audience)}</p>
+        <p>{matchMessage(match.match_level, audience)}</p>
       </div>
 
       <h3>Score Breakdown</h3>
@@ -300,3 +307,4 @@ export default function JobDetailsPage() {
     </div>
   );
 }
+

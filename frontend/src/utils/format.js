@@ -54,12 +54,27 @@ export function timeAgo(value) {
   return formatDate(value);
 }
 
-export function scoreTone(score) {
+// Colour of a score. The backend decides the match level from BOTH parts of
+// the score (text similarity and skill match), so the colour always agrees
+// with the label. The score-only fallback is used where no level is sent.
+const LEVEL_TONES = { strong: "high", good: "good", partial: "medium", low: "low" };
+
+export function scoreTone(score, level) {
+  if (level && LEVEL_TONES[level]) return LEVEL_TONES[level];
   if (score === null || score === undefined) return "none";
   if (score >= 55) return "high";
   if (score >= 40) return "good";
-  if (score >= 25) return "medium";
+  if (score >= 20) return "medium";
   return "low";
+}
+
+// Show the exact score the backend calculated (2 decimals, trailing zeros
+// removed: 55.96 -> "55.96%", 40 -> "40%"). The same number then appears on
+// every page, and a score never looks like it reached a label threshold it
+// did not reach (54.96 is not shown as 55%).
+export function formatScore(score) {
+  if (score === null || score === undefined) return "--";
+  return `${Number(Number(score).toFixed(2))}%`;
 }
 
 export const STATUS_LABELS = {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FiLock, FiShield, FiTrash2, FiUser } from "react-icons/fi";
+import { FiCheckCircle, FiLock, FiShield, FiTrash2, FiUser } from "react-icons/fi";
 
 import { api, setToken } from "../api.js";
 import { Alert, Field, Loading, Modal, PageHeader, PasswordInput } from "../components/ui.jsx";
@@ -134,14 +134,6 @@ export default function SettingsPage() {
     setUser(updated.user);
   };
 
-  const togglePrivacy = async () => {
-    try {
-      onSaved(await api.updatePrivacy(!profile.user.profile_visible));
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
   return (
     <div className="page">
       <PageHeader crumbs={[{ label: "Settings" }]} title="Settings" subtitle="Manage your account and preferences." />
@@ -154,24 +146,20 @@ export default function SettingsPage() {
 
           {user.role === "candidate" ? (
             <section className="card">
-              <CardHead icon={FiShield} title="Privacy Settings" subtitle="Control your profile visibility." />
-              <label className="toggle-row">
-                <span className="toggle">
-                  <input type="checkbox" role="switch" checked={profile.user.profile_visible} onChange={togglePrivacy} />
-                  <span className="toggle-track" aria-hidden="true" />
-                </span>
-                <span>
-                  <strong>Make my profile visible to recruiters</strong>
-                  <span className="muted">Allow recruiters to screen your latest resume for job opportunities.</span>
-                </span>
-              </label>
+              <CardHead icon={FiShield} title="Privacy" subtitle="Who can see your resume." />
+              <ul className="check-list privacy-list">
+                <li><FiCheckCircle aria-hidden="true" /> Recruiters cannot browse or search candidates.</li>
+                <li><FiCheckCircle aria-hidden="true" /> A recruiter sees your resume only when you apply to one of their jobs, and only for that job.</li>
+                <li><FiCheckCircle aria-hidden="true" /> Withdrawing an application removes that recruiter's access.</li>
+                <li><FiCheckCircle aria-hidden="true" /> Deleting your account removes your resumes and applications.</li>
+              </ul>
             </section>
           ) : (
             <section className="card">
               <CardHead icon={FiShield} title="Privacy" subtitle="How candidate data is handled." />
               <p className="muted">
-                You can only screen resumes you uploaded, resumes attached to applications for your jobs, and
-                resumes of candidates who chose to make their profile visible.
+                You can only screen resumes you uploaded yourself, and the resumes of candidates who applied
+                to your jobs, against the job they applied for. Other candidates are not visible to you.
               </p>
             </section>
           )}

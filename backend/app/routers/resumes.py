@@ -1,10 +1,14 @@
+import json
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from .. import db
 from ..extraction import MAX_FILE_SIZE, extract_resume_text
 from ..matching import MODEL_VERSION, compute_skill_match, rank_jobs
-from ..nlp import extract_skills
+from ..nlp import extract_skills, normalize_skills
+from ..schemas import SkillsIn
 from ..security import get_current_user
+from ..services import skills_for_resume
 
 router = APIRouter(prefix="/api/resumes", tags=["Resumes"])
 
@@ -70,13 +74,34 @@ def read_resume(resume_id: int, user: dict = Depends(get_current_user)):
     return _owned_resume(resume_id, user)
 
 
+@router.put("/{resume_id}/skills")
+def correct_resume_skills(resume_id: int, body: SkillsIn, user: dict = Depends(get_current_user)):
+    """
+    Let the candidate review and correct the skills detected in their resume
+    (remove a wrongly detected skill or add a missed one). The corrected list
+    is what recommendations and recruiter screening use from then on.
+    """
+    _owned_resume(resume_id, user)
+    skills = normalize_skills(body.skills)
+
+    with db.get_connection() as connection:
+        connection.execute(
+            "UPDATE resumes SET skills = ? WHERE id = ?",
+            (json.dumps(skills), resume_id),
+        )
+        # Old match results were calculated with the old skills.
+        connection.execute("DELETE FROM match_results WHERE resume_id = ?", (resume_id,))
+
+    return {"resume_id": resume_id, "skills": skills}
+
+
 @router.post("/{resume_id}/matches")
 def match_resume(resume_id: int, user: dict = Depends(get_current_user)):
     resume = _owned_resume(resume_id, user)
 
     results = rank_jobs(
         resume_text=resume["extracted_text"],
-        resume_skills=resume["skills"],
+        resume_skills=skills_for_resume(resume),
         jobs=db.get_active_jobs(),
     )
     db.save_match_results(resume_id=resume_id, results=results, model_version=MODEL_VERSION)
@@ -96,6 +121,6 @@ def read_matches(resume_id: int, user: dict = Depends(get_current_user)):
 
     # Matched and missing skills are not stored, so rebuild them.
     for result in results:
-        result.update(compute_skill_match(resume["skills"], result["required_skills"]))
+        result.update(compute_skill_match(skills_for_resume(resume), result["required_skills"]))
 
     return {"resume_id": resume_id, "job_count": len(results), "results": results}

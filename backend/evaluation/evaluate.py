@@ -54,6 +54,8 @@ def evaluate(ks: list[int]) -> dict:
 
     known_titles = {job["title"] for job in jobs}
     rows = []
+    # label -> [relevant jobs with this label, not relevant jobs with this label]
+    label_counts = {}
 
     for filename, relevant_titles in labels.items():
         unknown = set(relevant_titles) - known_titles
@@ -61,8 +63,12 @@ def evaluate(ks: list[int]) -> dict:
             raise ValueError(f"{filename}: labels name unknown jobs {unknown}")
 
         text = (EVALUATION_DIR / "resumes" / filename).read_text(encoding="utf-8")
-        ranked = [r["title"] for r in rank_jobs(text, extract_skills(text), jobs)]
+        results = rank_jobs(text, extract_skills(text), jobs)
+        ranked = [r["title"] for r in results]
         relevant = set(relevant_titles)
+        for result in results:
+            counts = label_counts.setdefault(result["match_label"], [0, 0])
+            counts[0 if result["title"] in relevant else 1] += 1
 
         row = {"resume": filename, "top_3": " | ".join(ranked[:3])}
         for k in ks:
@@ -81,7 +87,7 @@ def evaluate(ks: list[int]) -> dict:
             summary[key] = sum(row[key] for row in rows) / len(rows)
         summary[f"top{k}_accuracy"] = sum(row[f"top{k}_hit"] for row in rows) / len(rows)
 
-    return {"summary": summary, "rows": rows}
+    return {"summary": summary, "rows": rows, "labels": label_counts}
 
 
 def main():
@@ -104,6 +110,14 @@ def main():
         writer = csv.DictWriter(handle, fieldnames=list(result["rows"][0].keys()))
         writer.writeheader()
         writer.writerows(result["rows"])
+
+    print("\nLabel accuracy (how often each label was given to a truly relevant job):")
+    print(f"{'Label':<15}{'Relevant':>9}{'Not relevant':>14}{'Precision':>11}")
+    for label in ["Strong Match", "Good Match", "Partial Match", "Low Match"]:
+        relevant, not_relevant = result["labels"].get(label, [0, 0])
+        total = relevant + not_relevant
+        precision = f"{relevant / total:.0%}" if total else "-"
+        print(f"{label:<15}{relevant:>9}{not_relevant:>14}{precision:>11}")
 
     print(f"\nPer-resume results saved to {RESULTS_FILE}")
 

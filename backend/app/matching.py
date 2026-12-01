@@ -10,9 +10,10 @@ Final Match Score = (0.60 x Text Similarity Score) + (0.40 x Skill Match Score)
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-from .nlp import preprocess_text
+from .nlp import normalize_skill, preprocess_text
 
-MODEL_VERSION = "tfidf-cosine-v1"
+# v2: claim-aware skill extraction and labels based on both score parts.
+MODEL_VERSION = "tfidf-cosine-v2"
 
 TEXT_WEIGHT = 0.60
 SKILL_WEIGHT = 0.40
@@ -32,20 +33,40 @@ def build_job_text(job: dict) -> str:
     return " ".join(part for part in parts if part)
 
 
-MATCH_LABELS = [
-    (70, "Excellent Match"),
-    (55, "Great Match"),
-    (40, "Good Match"),
-    (25, "Moderate Match"),
-    (0, "Basic Match"),
+# Match labels. A label must agree with BOTH parts of the score, so a job
+# cannot be called a strong match on skills alone or on text alone.
+# Thresholds were calibrated on the labelled evaluation set
+# (samples/evaluation): every "Strong Match" was a truly relevant job and no
+# relevant job was labelled "Low Match". Run python -m evaluation.evaluate.
+#
+#   level     label           final >=   skill match >=   text similarity >=
+#   strong    Strong Match       55            75                 25
+#   good      Good Match         40            50                 15
+#   partial   Partial Match      20             -                  -
+#   low       Low Match         below 20
+MATCH_LEVELS = [
+    ("strong", "Strong Match", 55, 75, 25),
+    ("good", "Good Match", 40, 50, 15),
+    ("partial", "Partial Match", 20, 0, 0),
 ]
+LOW_LEVEL = ("low", "Low Match")
+
+# Text similarity bands used in the written reasons (same evaluation data:
+# relevant jobs had a median text similarity of about 34%).
+TEXT_CLOSE = 30
+TEXT_PARTLY = 15
 
 
-def match_label(final_score: float) -> str:
-    for minimum, label in MATCH_LABELS:
-        if final_score >= minimum:
-            return label
-    return MATCH_LABELS[-1][1]
+def match_level(final_score: float, text_similarity: float, skill_match: float) -> tuple[str, str]:
+    """Return (level, label) for a result, for example ("good", "Good Match")."""
+    for level, label, min_final, min_skill, min_text in MATCH_LEVELS:
+        if (
+            final_score >= min_final
+            and skill_match >= min_skill
+            and text_similarity >= min_text
+        ):
+            return level, label
+    return LOW_LEVEL
 
 
 def compute_text_similarities(resume_text: str, job_texts: list[str]) -> list[float]:
@@ -85,11 +106,15 @@ def compute_text_similarities(resume_text: str, job_texts: list[str]) -> list[fl
 
 
 def compute_skill_match(resume_skills: list[str], required_skills: list[str]) -> dict:
-    """Compare resume skills with a job's required skills."""
-    resume_set = {skill.strip().lower() for skill in resume_skills}
+    """
+    Compare a candidate's skills with a job's required skills.
+    Both sides are normalized the same way ("ReactJS" == "react"), so the
+    result does not depend on how a skill was typed.
+    """
+    resume_set = {normalize_skill(skill) for skill in resume_skills if skill.strip()}
     required = []
     for skill in required_skills:
-        cleaned = skill.strip().lower()
+        cleaned = normalize_skill(skill) if skill.strip() else ""
         if cleaned and cleaned not in required:
             required.append(cleaned)
 
@@ -128,14 +153,19 @@ def build_reasons(
     resume = "Your resume" if you else "The resume"
     reasons = []
 
+    total = len(matched) + len(missing)
     if matched:
-        reasons.append(f"{has} {len(matched)} of the required skills: {', '.join(matched)}.")
+        reasons.append(
+            f"{has} {len(matched)} of {total} required skills: {', '.join(matched)}."
+        )
+    elif total:
+        reasons.append(f"None of the {total} required skills were found.")
     if missing:
         reasons.append(f"Missing skills: {', '.join(missing)}.")
 
-    if text_similarity >= 50:
+    if text_similarity >= TEXT_CLOSE:
         reasons.append(f"{resume} content closely matches the job description.")
-    elif text_similarity >= 20:
+    elif text_similarity >= TEXT_PARTLY:
         reasons.append(f"{resume} content partly matches the job description.")
     else:
         reasons.append(f"{resume} content has little overlap with the job description.")
@@ -143,19 +173,32 @@ def build_reasons(
     return reasons
 
 
-def score_job(resume_text: str, resume_skills: list[str], job: dict, jobs: list[dict]) -> dict:
+def score_job(
+    resume_text: str,
+    resume_skills: list[str],
+    job: dict,
+    jobs: list[dict],
+    audience: str = "candidate",
+) -> dict:
     """
     Score one job. The other active jobs are passed too, because TF-IDF
-    weights depend on the whole set of documents being compared.
+    weights depend on the whole set of documents being compared. With the
+    same inputs this returns exactly the same numbers as rank_jobs, so a
+    candidate's recommendation and a recruiter's screening always agree.
     """
     corpus = jobs if any(other["id"] == job["id"] for other in jobs) else jobs + [job]
-    for result in rank_jobs(resume_text, resume_skills, corpus):
+    for result in rank_jobs(resume_text, resume_skills, corpus, audience=audience):
         if result["job_id"] == job["id"]:
             return result
     raise ValueError("Job was not scored.")
 
 
-def rank_jobs(resume_text: str, resume_skills: list[str], jobs: list[dict]) -> list[dict]:
+def rank_jobs(
+    resume_text: str,
+    resume_skills: list[str],
+    jobs: list[dict],
+    audience: str = "candidate",
+) -> list[dict]:
     """
     Score every job against the resume and return them ranked,
     highest final score first.
@@ -174,13 +217,15 @@ def rank_jobs(resume_text: str, resume_skills: list[str], jobs: list[dict]) -> l
         text_similarity = round(similarity * 100, 2)
         skills = compute_skill_match(resume_skills, job.get("required_skills", []))
         final_score = compute_final_score(text_similarity, skills["skill_match"])
+        level, label = match_level(final_score, text_similarity, skills["skill_match"])
 
         results.append({
             "job_id": job["id"],
             "title": job["title"],
             "description": job.get("description", ""),
             "required_skills": job.get("required_skills", []),
-            "match_label": match_label(final_score),
+            "match_level": level,
+            "match_label": label,
             "text_similarity": text_similarity,
             "skill_match": skills["skill_match"],
             "final_score": final_score,
@@ -194,6 +239,7 @@ def rank_jobs(resume_text: str, resume_skills: list[str], jobs: list[dict]) -> l
                 text_similarity,
                 skills["matched_skills"],
                 skills["missing_skills"],
+                audience=audience,
             ),
         })
 

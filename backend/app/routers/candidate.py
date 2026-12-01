@@ -72,6 +72,7 @@ def list_saved_jobs(user: dict = Depends(require_candidate)):
         match = scores.get(job["id"])
         job["final_score"] = match["final_score"] if match else None
         job["match_label"] = match["match_label"] if match else None
+        job["match_level"] = match["match_level"] if match else None
         job["application_status"] = applied.get(job["id"])
         jobs.append(job)
     return jobs
@@ -158,7 +159,7 @@ def apply(body: ApplicationIn, user: dict = Depends(require_candidate)):
 def withdraw_application(application_id: int, user: dict = Depends(require_candidate)):
     with db.get_connection() as connection:
         row = connection.execute(
-            "SELECT status FROM applications WHERE id = ? AND user_id = ?",
+            "SELECT status, resume_id, job_id FROM applications WHERE id = ? AND user_id = ?",
             (application_id, user["id"]),
         ).fetchone()
         if row is None:
@@ -168,5 +169,13 @@ def withdraw_application(application_id: int, user: dict = Depends(require_candi
                 status_code=400,
                 detail="Only applications that are still under review can be withdrawn.",
             )
+        # Withdrawing ends the recruiter's access to this resume for this job.
+        connection.execute(
+            """
+            DELETE FROM screening_results
+            WHERE resume_id = ? AND job_id = ?
+            """,
+            (row["resume_id"], row["job_id"]),
+        )
         connection.execute("DELETE FROM applications WHERE id = ?", (application_id,))
     return {"message": "Application withdrawn."}

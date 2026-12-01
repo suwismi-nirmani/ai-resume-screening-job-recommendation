@@ -196,6 +196,12 @@ def init_db():
     with get_connection() as connection:
         connection.executescript(SCHEMA)
         _add_missing_columns(connection)
+        # Jobs created by earlier versions can have an empty posted date
+        # (Issue #41). Give them today's date so job details never show blank.
+        connection.execute(
+            "UPDATE jobs SET posted_date = date('now') "
+            "WHERE posted_date IS NULL OR TRIM(posted_date) = ''"
+        )
 
 
 # ---------- Row helpers ----------

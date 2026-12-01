@@ -3,7 +3,8 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .. import db
-from ..matching import MODEL_VERSION, build_reasons, score_job
+from ..matching import MODEL_VERSION, match_level
+from ..services import score_resume_for_job, skills_for_resume
 from ..nlp import normalize_skill
 from ..schemas import ApplicationStatusIn, JobIn, JobStatusIn, ScreenIn
 from ..security import require_recruiter
@@ -128,54 +129,62 @@ def set_job_status(job_id: int, body: JobStatusIn, recruiter: dict = Depends(req
 
 
 # ---------- Screening (FR-12) ----------
+#
+# Privacy rule: a recruiter can only see or screen
+#   1. resumes the recruiter uploaded themselves (any of their own jobs), and
+#   2. the resume a candidate attached when APPLYING to one of the
+#      recruiter's jobs, and only against the job(s) that candidate applied to.
+# Candidates who did not apply are never visible, and access ends when the
+# candidate withdraws the application or deletes their account.
 
 def _screenable_resumes(recruiter_id: int) -> dict[int, dict]:
-    """
-    Resumes a recruiter may screen:
-    - resumes the recruiter uploaded themselves
-    - resumes attached to applications for the recruiter's jobs
-    - the latest resume of candidates who made their profile visible
-    """
     with db.get_connection() as connection:
         rows = connection.execute(
             """
-            SELECT r.id, r.filename, r.skills, r.created_at,
-                   u.full_name AS candidate_name, u.email AS candidate_email, 'uploaded' AS source
-            FROM resumes r JOIN users u ON u.id = r.user_id
+            SELECT r.id, r.filename, r.created_at,
+                   '' AS candidate_name, '' AS candidate_email,
+                   'uploaded' AS source, NULL AS job_id, NULL AS job_title
+            FROM resumes r
             WHERE r.user_id = :id
 
             UNION ALL
 
-            SELECT r.id, r.filename, r.skills, r.created_at,
-                   u.full_name, u.email, 'applicant'
+            SELECT r.id, r.filename, r.created_at,
+                   a.full_name, a.email, 'applicant', j.id, j.title
             FROM applications a
             JOIN jobs j ON j.id = a.job_id
             JOIN resumes r ON r.id = a.resume_id
-            JOIN users u ON u.id = a.user_id
             WHERE j.recruiter_id = :id
-
-            UNION ALL
-
-            SELECT r.id, r.filename, r.skills, r.created_at,
-                   u.full_name, u.email, 'visible profile'
-            FROM users u
-            JOIN resumes r ON r.id = (
-                SELECT MAX(id) FROM resumes WHERE user_id = u.id
-            )
-            WHERE u.role = 'candidate' AND u.profile_visible = 1
             """,
             {"id": recruiter_id},
         ).fetchall()
 
     resumes = {}
     for row in rows:
-        if row["id"] not in resumes:
-            resume = db.resume_from_row(row)
-            if resume["source"] == "uploaded":
-                resume["candidate_name"] = f"Uploaded: {resume['filename']}"
-                resume["candidate_email"] = ""
+        resume = resumes.get(row["id"])
+        if resume is None:
+            resume = {
+                "id": row["id"],
+                "filename": row["filename"],
+                "created_at": row["created_at"],
+                "source": row["source"],
+                "candidate_name": row["candidate_name"] or f"Uploaded: {row['filename']}",
+                "candidate_email": row["candidate_email"],
+                # None means "any of the recruiter's own jobs" (own upload).
+                "job_ids": None if row["source"] == "uploaded" else [],
+                "job_titles": [],
+            }
             resumes[row["id"]] = resume
+        if row["source"] == "applicant" and resume["job_ids"] is not None:
+            resume["job_ids"].append(row["job_id"])
+            resume["job_titles"].append(row["job_title"])
     return resumes
+
+
+def _can_screen(resume_info: dict | None, job_id: int) -> bool:
+    if resume_info is None:
+        return False
+    return resume_info["job_ids"] is None or job_id in resume_info["job_ids"]
 
 
 @router.get("/resumes")
@@ -191,13 +200,14 @@ def screen_resume(body: ScreenIn, recruiter: dict = Depends(require_recruiter)):
         raise HTTPException(status_code=404, detail="Resume not found or not available to you.")
 
     job = _own_job(body.job_id, recruiter)
-    resume = db.get_resume(body.resume_id)
+    if not _can_screen(resume_info, body.job_id):
+        raise HTTPException(
+            status_code=403,
+            detail="This candidate did not apply for this job, so their resume cannot be screened against it.",
+        )
 
-    result = score_job(resume["extracted_text"], resume["skills"], job, db.get_active_jobs())
-    result["reasons"] = build_reasons(
-        result["text_similarity"], result["matched_skills"], result["missing_skills"],
-        audience="recruiter",
-    )
+    resume = db.get_resume(body.resume_id)
+    result = score_resume_for_job(resume, job, audience="recruiter")
 
     with db.get_connection() as connection:
         connection.execute(
@@ -216,7 +226,8 @@ def screen_resume(body: ScreenIn, recruiter: dict = Depends(require_recruiter)):
         "resume": {
             "id": resume["id"],
             "filename": resume["filename"],
-            "skills": resume["skills"],
+            # The same skills that were used for the score.
+            "skills": skills_for_resume(resume),
             "candidate_name": resume_info["candidate_name"],
             "candidate_email": resume_info["candidate_email"],
         },
@@ -243,7 +254,20 @@ def list_screenings(recruiter: dict = Depends(require_recruiter)):
             """,
             (recruiter["id"],),
         ).fetchall()
-    return [dict(row) for row in rows]
+
+    # Hide history for candidates the recruiter can no longer access
+    # (for example after the candidate withdrew the application).
+    allowed = _screenable_resumes(recruiter["id"])
+    history = []
+    for row in rows:
+        if not _can_screen(allowed.get(row["resume_id"]), row["job_id"]):
+            continue
+        item = dict(row)
+        item["match_level"], item["match_label"] = match_level(
+            item["final_score"], item["text_similarity"], item["skill_match"]
+        )
+        history.append(item)
+    return history
 
 
 # ---------- Applications ----------
@@ -253,29 +277,52 @@ def list_applications(
     job_id: int | None = Query(default=None),
     recruiter: dict = Depends(require_recruiter),
 ):
+    """
+    Applicants for the recruiter's jobs. Scores are calculated with the same
+    function and skills as the candidate's own recommendations, so both sides
+    always see the same number.
+    """
     sql = """
-        SELECT a.id, a.full_name, a.email, a.phone, a.cover_letter, a.final_score,
+        SELECT a.id, a.full_name, a.email, a.phone, a.cover_letter,
+               a.final_score AS submitted_score,
                a.status, a.created_at, a.resume_id,
-               j.id AS job_id, j.title AS job_title, r.skills AS resume_skills
+               j.id AS job_id, j.title AS job_title
         FROM applications a
         JOIN jobs j ON j.id = a.job_id
-        LEFT JOIN resumes r ON r.id = a.resume_id
         WHERE j.recruiter_id = ?
     """
     params = [recruiter["id"]]
     if job_id is not None:
         sql += " AND j.id = ?"
         params.append(job_id)
-    sql += " ORDER BY a.final_score DESC, a.created_at DESC"
 
     with db.get_connection() as connection:
         rows = connection.execute(sql, params).fetchall()
 
+    jobs = {}
     applications = []
     for row in rows:
         application = dict(row)
-        application["resume_skills"] = json.loads(application["resume_skills"] or "[]")
+        resume = db.get_resume(application["resume_id"]) if application["resume_id"] else None
+        if resume:
+            job = jobs.setdefault(application["job_id"], db.get_job(application["job_id"]))
+            result = score_resume_for_job(resume, job, audience="recruiter")
+            application.update({
+                "final_score": result["final_score"],
+                "match_level": result["match_level"],
+                "match_label": result["match_label"],
+                "matched_skills": result["matched_skills"],
+                "missing_skills": result["missing_skills"],
+                "resume_skills": skills_for_resume(resume),
+            })
+        else:
+            application.update({
+                "final_score": None, "match_level": None, "match_label": None,
+                "matched_skills": [], "missing_skills": [], "resume_skills": [],
+            })
         applications.append(application)
+
+    applications.sort(key=lambda item: (-(item["final_score"] or 0), item["created_at"]))
     return applications
 
 

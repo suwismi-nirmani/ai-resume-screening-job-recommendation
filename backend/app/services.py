@@ -1,14 +1,21 @@
 """
 Shared matching logic used by several routers.
 
-A candidate's skills = skills extracted from their latest resume
-+ skills they added on their profile. The resume text is used for
-TF-IDF similarity.
+ONE source of skill information is used everywhere a resume is scored
+(candidate recommendations, job details, saved jobs, applications,
+recruiter screening and the applicants list):
+
+    skills_for_resume(resume) = the resume's skills (as extracted and,
+                                optionally, corrected by the candidate)
+                              + the skills on the owner's profile, if the
+                                owner is a candidate
+
+The resume text is used for TF-IDF similarity.
 """
 
 from . import db
-from .matching import MODEL_VERSION, rank_jobs
-from .nlp import normalize_skill
+from .matching import MODEL_VERSION, rank_jobs, score_job
+from .nlp import normalize_skills
 
 JOB_FIELDS = (
     "company", "category", "category_name", "location", "employment_type",
@@ -17,10 +24,33 @@ JOB_FIELDS = (
 )
 
 
-def candidate_skills(user_id: int, resume: dict | None) -> list[str]:
-    skills = set(resume["skills"]) if resume else set()
-    skills.update(normalize_skill(skill) for skill in db.get_user_skills(user_id))
-    return sorted(skills)
+def _owner_role(user_id: int | None) -> str | None:
+    if user_id is None:
+        return None
+    with db.get_connection() as connection:
+        row = connection.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
+    return row["role"] if row else None
+
+
+def skills_for_resume(resume: dict) -> list[str]:
+    """The skills used to score this resume, wherever it is scored."""
+    skills = list(resume["skills"])
+    owner_id = resume.get("user_id")
+    # A recruiter's own test uploads do not take the recruiter's profile skills.
+    if _owner_role(owner_id) == "candidate":
+        skills += db.get_user_skills(owner_id)
+    return normalize_skills(skills)
+
+
+def score_resume_for_job(resume: dict, job: dict, audience: str = "candidate") -> dict:
+    """Score one resume against one job, exactly as recommendations do."""
+    return score_job(
+        resume_text=resume["extracted_text"],
+        resume_skills=skills_for_resume(resume),
+        job=job,
+        jobs=db.get_active_jobs(),
+        audience=audience,
+    )
 
 
 def attach_job_details(result: dict, job: dict) -> dict:
@@ -41,7 +71,7 @@ def rank_for_candidate(user: dict, save: bool = True) -> tuple[dict | None, list
     jobs = db.get_active_jobs()
     results = rank_jobs(
         resume_text=resume["extracted_text"],
-        resume_skills=candidate_skills(user["id"], resume),
+        resume_skills=skills_for_resume(resume),
         jobs=jobs,
     )
 
@@ -68,6 +98,7 @@ def resume_summary(resume: dict | None) -> dict | None:
         "id": resume["id"],
         "filename": resume["filename"],
         "skills": resume["skills"],
+        "matching_skills": skills_for_resume(resume),
         "character_count": len(resume["extracted_text"]),
         "created_at": resume["created_at"],
     }

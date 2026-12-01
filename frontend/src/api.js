@@ -98,8 +98,6 @@ export const api = {
   deleteExperience: (id) => request(`/api/profile/experience/${id}`, { method: "DELETE" }),
   updateSkills: (skills) => request("/api/profile/skills", { method: "PUT", body: { skills } }),
   changePassword: (body) => request("/api/profile/password", { method: "PUT", body }),
-  updatePrivacy: (profile_visible) =>
-    request("/api/profile/privacy", { method: "PUT", body: { profile_visible } }),
   deleteAccount: (password) => request("/api/profile/delete", { method: "POST", body: { password } }),
 
   // Resumes
@@ -109,6 +107,8 @@ export const api = {
     return request("/api/resumes", { method: "POST", form });
   },
   latestResume: () => request("/api/resumes/latest"),
+  updateResumeSkills: (id, skills) =>
+    request(`/api/resumes/${id}/skills`, { method: "PUT", body: { skills } }),
 
   // Jobs
   getJobs: (params = {}) => {

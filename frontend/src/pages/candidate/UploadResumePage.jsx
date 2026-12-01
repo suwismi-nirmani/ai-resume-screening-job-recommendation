@@ -7,13 +7,87 @@ import {
   FiFile,
   FiFileText,
   FiUploadCloud,
+  FiX,
 } from "react-icons/fi";
 import { PiLightbulb } from "react-icons/pi";
 
 import { api } from "../../api.js";
-import { SkillChips } from "../../components/jobs.jsx";
 import { Alert, PageHeader } from "../../components/ui.jsx";
-import { formatDate } from "../../utils/format.js";
+import { formatDate, skillLabel } from "../../utils/format.js";
+
+// Lets the candidate correct the skills detected in their resume. Automatic
+// extraction can make mistakes, so the candidate confirms the final list.
+// The saved list is what recommendations AND recruiter screening use.
+function SkillReview({ resumeId, initialSkills }) {
+  const [skills, setSkills] = useState(initialSkills);
+  const [text, setText] = useState("");
+  const [status, setStatus] = useState({});
+  const [saving, setSaving] = useState(false);
+  const changed = skills.join("|") !== initialSkills.join("|");
+
+  const add = () => {
+    const skill = text.trim().toLowerCase();
+    if (skill && !skills.includes(skill)) setSkills([...skills, skill]);
+    setText("");
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setStatus({});
+    try {
+      const saved = await api.updateResumeSkills(resumeId, skills);
+      setSkills(saved.skills);
+      setStatus({ success: "Skills saved. Your recommendations now use this list." });
+    } catch (err) {
+      setStatus({ error: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="skill-review">
+      <p className="muted small">
+        Please check these skills. Remove any that you do not actually have, and add any that were missed.
+      </p>
+      <Alert>{status.error}</Alert>
+      <Alert type="success">{status.success}</Alert>
+      <ul className="chip-list editable">
+        {skills.map((skill) => (
+          <li key={skill} className="chip chip-matched">
+            {skillLabel(skill)}
+            <button
+              type="button"
+              onClick={() => setSkills(skills.filter((item) => item !== skill))}
+              aria-label={`Remove ${skillLabel(skill)}`}
+            >
+              <FiX />
+            </button>
+          </li>
+        ))}
+        {skills.length === 0 && <li className="muted small">No skills in the list.</li>}
+      </ul>
+      <div className="skill-input-row">
+        <input
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              add();
+            }
+          }}
+          placeholder="Add a missed skill and press Enter"
+          aria-label="Add a skill"
+        />
+        <button type="button" className="btn btn-outline" onClick={add}>Add</button>
+        <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !changed}>
+          {saving ? "Saving..." : "Save skills"}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED = [".pdf", ".txt"];
@@ -228,6 +302,24 @@ export default function UploadResumePage() {
                     Uploaded on {formatDate(current.created_at)}. Uploading a
                     new file replaces it for matching.
                   </span>
+                  <br />
+                  <button
+                    type="button"
+                    className="link-button small"
+                    onClick={() =>
+                      setResult({
+                        resume_id: current.id,
+                        filename: current.filename,
+                        extracted_text: current.extracted_text,
+                        character_count: current.extracted_text.length,
+                        skills: current.skills,
+                        skill_count: current.skills.length,
+                        reviewing: true,
+                      })
+                    }
+                  >
+                    Review detected skills
+                  </button>
                 </span>
               </div>
             )}
@@ -241,7 +333,7 @@ export default function UploadResumePage() {
             <FiCheckCircle className="result-check" aria-hidden="true" />
 
             <div>
-              <h2>Resume analysed successfully</h2>
+              <h2>{result.reviewing ? "Review your resume skills" : "Resume analysed successfully"}</h2>
               <p className="muted">
                 {result.filename} ·{" "}
                 {result.character_count.toLocaleString()} characters extracted
@@ -252,10 +344,10 @@ export default function UploadResumePage() {
 
           <h3>Skills identified</h3>
 
-          <SkillChips
-            skills={result.skills}
-            variant="matched"
-            empty="No known skills were found. Add skills on your profile to improve matching."
+          <SkillReview
+            key={result.resume_id}
+            resumeId={result.resume_id}
+            initialSkills={result.skills}
           />
 
           <h3>Extracted text</h3>
@@ -277,7 +369,10 @@ export default function UploadResumePage() {
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => setResult(null)}
+              onClick={() => {
+                setResult(null);
+                api.latestResume().then(setCurrent).catch(() => setCurrent(null));
+              }}
             >
               Upload a different file
             </button>

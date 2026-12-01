@@ -11,7 +11,7 @@ import {
   Loading,
   PageHeader,
 } from "../../components/ui.jsx";
-import { formatDate } from "../../utils/format.js";
+import { formatDate, scoreTone } from "../../utils/format.js";
 
 export default function ApplicantsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -103,12 +103,19 @@ export default function ApplicantsPage() {
             <div className="applicant-main">
               <ScoreRing
                 score={application.final_score}
+                level={application.match_level}
                 size={60}
                 stroke={6}
               />
 
               <div>
                 <h2>{application.full_name}</h2>
+
+                {application.match_label && (
+                  <p className={`match-label tone-${scoreTone(application.final_score, application.match_level)}`}>
+                    {application.match_label}
+                  </p>
+                )}
 
                 <p className="muted">
                   Applied for{" "}
@@ -157,10 +164,25 @@ export default function ApplicantsPage() {
               </label>
             </div>
 
-            <SkillChips
-              skills={application.resume_skills}
-              empty="Resume skills unavailable."
-            />
+            {/* Same skills and score as the candidate's own recommendation. */}
+            <div className="skills-split">
+              <div>
+                <h3 className="small-heading">Matched skills</h3>
+                <SkillChips
+                  skills={application.matched_skills}
+                  variant="matched"
+                  empty="No required skills matched."
+                />
+              </div>
+              <div>
+                <h3 className="small-heading">Missing skills</h3>
+                <SkillChips
+                  skills={application.missing_skills}
+                  variant="missing"
+                  empty="None."
+                />
+              </div>
+            </div>
 
             {application.cover_letter && (
               <button

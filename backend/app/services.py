@@ -15,7 +15,7 @@ The resume text is used for TF-IDF similarity.
 
 from . import db
 from .matching import MODEL_VERSION, rank_jobs, score_job
-from .nlp import normalize_skills
+from .nlp import expand_skills
 
 JOB_FIELDS = (
     "company", "category", "category_name", "location", "employment_type",
@@ -39,7 +39,9 @@ def skills_for_resume(resume: dict) -> list[str]:
     # A recruiter's own test uploads do not take the recruiter's profile skills.
     if _owner_role(owner_id) == "candidate":
         skills += db.get_user_skills(owner_id)
-    return normalize_skills(skills)
+    # Implied skills are added for every source, so "MySQL" typed on the
+    # profile counts as SQL exactly like "MySQL" found in the resume.
+    return expand_skills(skills)
 
 
 def score_resume_for_job(resume: dict, job: dict, audience: str = "candidate") -> dict:

@@ -118,7 +118,19 @@ def list_applications(user: dict = Depends(require_candidate)):
             """,
             (user["id"],),
         ).fetchall()
-    return [dict(row) | {"active": bool(row["active"])} for row in rows]
+    # The score saved when applying is kept as submitted_score. The current
+    # score is recalculated, so it follows later skill or profile changes.
+    scores = scores_by_job(user)
+    applications = []
+    for row in rows:
+        item = dict(row) | {"active": bool(row["active"])}
+        item["submitted_score"] = item.pop("final_score")
+        match = scores.get(item["job_id"])
+        item["final_score"] = match["final_score"] if match else None
+        item["match_label"] = match["match_label"] if match else None
+        item["match_level"] = match["match_level"] if match else None
+        applications.append(item)
+    return applications
 
 
 @router.post("/applications", status_code=201)

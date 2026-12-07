@@ -1,4 +1,3 @@
- 
 import re
 
 SKILL_ALIASES = {
@@ -62,13 +61,24 @@ SKILL_ALIASES = {
     "pytorch": ["pytorch"],
     "data visualization": ["data visualization", "data visualisation"],
 
-    # Testing and support
-    "software testing": [
-        "software testing", "manual testing", "unit testing", "test cases",
-        "regression testing", "qa testing",
+    # Testing and quality assurance
+    "software testing": ["software testing", "qa testing", "quality assurance testing"],
+    "manual testing": ["manual testing"],
+    "functional testing": ["functional testing"],
+    "regression testing": ["regression testing"],
+    "unit testing": ["unit testing", "unit tests"],
+    "api testing": ["api testing"],
+    "test case design": [
+        "test case design", "test cases", "test case writing", "writing test cases",
+        "test case preparation",
     ],
+    "bug reporting": ["bug reporting", "bug reports", "defect reporting", "bug tracking", "defect tracking"],
     "selenium": ["selenium"],
     "pytest": ["pytest"],
+    "postman": ["postman"],
+    "jira": ["jira"],
+    "sdlc": ["sdlc", "software development life cycle", "software development lifecycle"],
+    "vs code": ["vs code", "vscode", "visual studio code"],
     "networking": ["networking", "computer networks", "tcp/ip"],
     "troubleshooting": ["troubleshooting", "troubleshoot"],
     "windows": ["windows"],
@@ -98,6 +108,12 @@ SKILL_IMPLIES = {
     "react": ["javascript"],
     "node.js": ["javascript"],
     "github": ["git"],
+    "manual testing": ["software testing"],
+    "functional testing": ["software testing"],
+    "regression testing": ["software testing"],
+    "unit testing": ["software testing"],
+    "api testing": ["software testing"],
+    "test case design": ["software testing"],
 }
 
 
@@ -155,6 +171,20 @@ OTHER_MEANINGS = {
         None,
         r"^\s*(?:only|purposes?)\b",
     ),
+    # "under the leadership of Dr. Perera" describes someone else.
+    "leadership": (
+        r"\bunder\s+(?:the\s+)?$",
+        r"^\s*of\b",
+    ),
+    # "Communication address: ..." is a contact detail, not a skill.
+    "communication": (
+        None,
+        r"^\s*(?:address|details|no\.?|number)\b",
+    ),
+    # "No-SQL" is NoSQL, not SQL.
+    "sql": (r"\bno[\s\-]$", None),
+    # "a postman delivered ..." (the job, not the API tool).
+    "postman": (r"\b(?:a|the|as\s+a)\s+$", None),
 }
 
 NEGATION_CUE = re.compile(
@@ -164,8 +194,28 @@ NEGATION_CUE = re.compile(
     r"|\bunfamiliar\s+with\b"
     r"|\bnever\s+(?:used|worked\s+with)\b"
 )
+# Wanting to learn a skill is not having it: "willing to learn Docker",
+# "hoping to gain experience in AWS", "interested in learning React".
+ASPIRATION_CUE = re.compile(
+    r"\b(?:willing|eager|keen|hoping|hope|plan(?:ning)?|want(?:ing)?|wish(?:ing)?|"
+    r"would\s+like|looking\s+forward)\s+to\s+(?:learn|study|explore|gain|acquire|develop|improve)\b"
+    r"|\binterested\s+in\s+learning\b"
+)
+
+# Everything after a "References" / "Referees" heading describes other
+# people ("Mr. A. Silva, Senior Python Developer"), not the candidate.
+REFERENCES_HEADING = re.compile(
+    r"^\s*(?:references?|referees?|non[\s\-]related\s+referees?)\s*:?\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
 NEGATION_STOP = re.compile(r"\b(?:but|however|although|though|while|whereas|yet)\b")
 NEGATION_MAX_WORDS = 6
+
+
+def _remove_references(text: str) -> str:
+    match = REFERENCES_HEADING.search(text)
+    return text[: match.start()] if match else text
 
 
 def _remove_contact_details(text: str) -> str:
@@ -181,8 +231,10 @@ def _contains(cleaned_text: str, alias: str) -> bool:
 
 
 def _is_negated(before: str) -> bool:
-    """True when the words before a skill say the person does NOT have it."""
-    cues = list(NEGATION_CUE.finditer(before))
+    """True when the words before a skill say the person does NOT have it
+    ("no experience with ...") or only wants to learn it ("willing to learn ...")."""
+    cues = list(NEGATION_CUE.finditer(before)) + list(ASPIRATION_CUE.finditer(before))
+    cues.sort(key=lambda cue: cue.end())
     if not cues:
         return False
     gap = before[cues[-1].end():]
@@ -207,7 +259,8 @@ def _is_claimed(skill: str, sentence: str, start: int, end: int) -> bool:
 def extract_skills(text: str) -> list[str]:
     detected = set()
 
-    for raw_sentence in SENTENCE_BREAK.split(_remove_contact_details(text)):
+    text = _remove_contact_details(_remove_references(text))
+    for raw_sentence in SENTENCE_BREAK.split(text):
         sentence = preprocess_text(raw_sentence)
         if not sentence:
             continue
@@ -229,6 +282,25 @@ def extract_skills(text: str) -> list[str]:
     return sorted(detected)
 
 
+def resume_claims(text: str, phrase: str) -> bool:
+    """
+    True when the resume claims a skill that is not in SKILL_ALIASES, for
+    example a recruiter's custom required skill such as "Bootstrap". The same
+    rules as extract_skills apply (contact details, references, negation).
+    """
+    phrase = preprocess_text(phrase)
+    if not phrase:
+        return False
+    pattern = _alias_pattern(phrase)
+    text = _remove_contact_details(_remove_references(text))
+    for raw_sentence in SENTENCE_BREAK.split(text):
+        sentence = preprocess_text(raw_sentence)
+        for match in pattern.finditer(sentence):
+            if not _is_negated(sentence[: match.start()]):
+                return True
+    return False
+
+
 def normalize_skill(skill: str) -> str:
     """Map a typed skill (for example "ReactJS") to its canonical form."""
     cleaned = preprocess_text(skill)
@@ -244,3 +316,15 @@ def normalize_skills(skills) -> list[str]:
     """Normalize, remove blanks and duplicates, and sort a list of skills."""
     return sorted({normalize_skill(skill) for skill in skills if skill and skill.strip()})
 
+
+def expand_skills(skills) -> list[str]:
+    """
+    Normalize a skill list and add the skills it implies ("MySQL" -> SQL,
+    "Manual Testing" -> Software Testing). Extracted skills already include
+    these, so applying the same rule to profile and corrected skills keeps
+    every skill source consistent.
+    """
+    expanded = set(normalize_skills(skills))
+    for skill in list(expanded):
+        expanded.update(SKILL_IMPLIES.get(skill, []))
+    return sorted(expanded)

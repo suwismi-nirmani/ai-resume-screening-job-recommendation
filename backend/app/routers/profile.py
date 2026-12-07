@@ -9,7 +9,6 @@ from ..schemas import (
     EducationIn,
     ExperienceIn,
     PasswordChange,
-    PrivacyUpdate,
     ProfileUpdate,
     SkillsIn,
 )
@@ -180,6 +179,13 @@ def replace_skills(body: SkillsIn, user: dict = Depends(get_current_user)):
             "INSERT INTO user_skills (user_id, skill) VALUES (?, ?)",
             [(user["id"], skill) for skill in skills],
         )
+        # Profile skills are part of every score, so stored scores for this
+        # user's resumes are now out of date. Delete them; they are
+        # recalculated the next time they are needed.
+        connection.execute(
+            "DELETE FROM match_results WHERE resume_id IN (SELECT id FROM resumes WHERE user_id = ?)",
+            (user["id"],),
+        )
     return _profile(user["id"])
 
 
@@ -200,16 +206,6 @@ def change_password(body: PasswordChange, user: dict = Depends(get_current_user)
             (hash_password(body.new_password), user["id"]),
         )
     return {"message": "Password updated."}
-
-
-@router.put("/privacy")
-def update_privacy(body: PrivacyUpdate, user: dict = Depends(get_current_user)):
-    with db.get_connection() as connection:
-        connection.execute(
-            "UPDATE users SET profile_visible = ? WHERE id = ?",
-            (int(body.profile_visible), user["id"]),
-        )
-    return _profile(user["id"])
 
 
 @router.post("/delete")

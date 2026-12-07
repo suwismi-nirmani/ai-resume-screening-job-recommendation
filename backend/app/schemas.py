@@ -106,10 +106,6 @@ class PasswordChange(BaseModel):
     new_password: str = Field(min_length=6, max_length=128)
 
 
-class PrivacyUpdate(BaseModel):
-    profile_visible: bool
-
-
 class DeleteAccount(BaseModel):
     password: str = Field(min_length=1)
 

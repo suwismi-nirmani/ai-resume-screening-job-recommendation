@@ -259,13 +259,27 @@ def list_screenings(recruiter: dict = Depends(require_recruiter)):
     # (for example after the candidate withdrew the application).
     allowed = _screenable_resumes(recruiter["id"])
     history = []
+    current = {}
     for row in rows:
         if not _can_screen(allowed.get(row["resume_id"]), row["job_id"]):
             continue
         item = dict(row)
-        item["match_level"], item["match_label"] = match_level(
-            item["final_score"], item["text_similarity"], item["skill_match"]
-        )
+        item["screened_score"] = item["final_score"]
+        # Show the CURRENT score, so the history agrees with the Applicants
+        # page and the candidate's own view after skills are updated.
+        key = (row["resume_id"], row["job_id"])
+        if key not in current:
+            resume = db.get_resume(row["resume_id"])
+            job = db.get_job(row["job_id"])
+            current[key] = score_resume_for_job(resume, job, audience="recruiter") if resume and job else None
+        result = current[key]
+        if result:
+            for field in ("final_score", "text_similarity", "skill_match", "match_level", "match_label"):
+                item[field] = result[field]
+        else:
+            item["match_level"], item["match_label"] = match_level(
+                item["final_score"], item["text_similarity"], item["skill_match"]
+            )
         history.append(item)
     return history
 

@@ -1722,6 +1722,12 @@ code {
 .status-select select.status-shortlisted { color: var(--green-dark); }
 .status-select select.status-rejected { color: #b4161b; }
 .status-select select.status-under_review { color: var(--primary); }
+.check-list.privacy-list { padding-left: 0; margin: 0; }
+.check-list.privacy-list li { align-items: flex-start; }
+.check-list.privacy-list svg { margin-top: 0.15rem; }
+.skill-review { display: flex; flex-direction: column; gap: 0.6rem; }
+.skill-review .skill-input-row { max-width: 640px; }
+.small-heading { margin: 0 0 0.4rem; font-size: 0.9rem; color: var(--navy-2); }
 .cover-letter { background: #f6f9fe; padding: 0.8rem 1rem; border-radius: var(--radius-sm); color: var(--navy-2); white-space: pre-wrap; }
 .mini-score .ring-label { font-size: 0.68rem !important; }
 

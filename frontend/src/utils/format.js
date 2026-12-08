@@ -7,6 +7,7 @@ const SKILL_NAMES = {
   php: "PHP", aws: "AWS", nlp: "NLP", "ui/ux": "UI/UX", "ci/cd": "CI/CD", github: "GitHub",
   fastapi: "FastAPI", "power bi": "Power BI", "scikit-learn": "scikit-learn", pytorch: "PyTorch",
   tensorflow: "TensorFlow", numpy: "NumPy", "rest api": "REST API", "tailwind css": "Tailwind CSS",
+  sdlc: "SDLC", "vs code": "VS Code", "api testing": "API Testing", nosql: "NoSQL",
 };
 
 export function skillLabel(skill) {
@@ -54,18 +55,26 @@ export function timeAgo(value) {
   return formatDate(value);
 }
 
-// Colour of a score. The backend decides the match level from BOTH parts of
-// the score (text similarity and skill match), so the colour always agrees
-// with the label. The score-only fallback is used where no level is sent.
+// Colour of a score. The colour comes from the match level the backend
+// sends with every score, so the ring colour and the label text always agree
+// on every page. The backend decides the level from the final score only
+// (Strong 55+, Good 40+, Partial 20+, Low below 20); MATCH_THRESHOLDS repeats
+// those numbers for the rare response that has a score but no level.
 const LEVEL_TONES = { strong: "high", good: "good", partial: "medium", low: "low" };
+export const MATCH_THRESHOLDS = { strong: 55, good: 40, partial: 20 };
+
+export function matchLevel(score, level) {
+  if (level && LEVEL_TONES[level]) return level;
+  if (score === null || score === undefined) return null;
+  if (score >= MATCH_THRESHOLDS.strong) return "strong";
+  if (score >= MATCH_THRESHOLDS.good) return "good";
+  if (score >= MATCH_THRESHOLDS.partial) return "partial";
+  return "low";
+}
 
 export function scoreTone(score, level) {
-  if (level && LEVEL_TONES[level]) return LEVEL_TONES[level];
-  if (score === null || score === undefined) return "none";
-  if (score >= 55) return "high";
-  if (score >= 40) return "good";
-  if (score >= 20) return "medium";
-  return "low";
+  const resolved = matchLevel(score, level);
+  return resolved ? LEVEL_TONES[resolved] : "none";
 }
 
 // Show the exact score the backend calculated (2 decimals, trailing zeros

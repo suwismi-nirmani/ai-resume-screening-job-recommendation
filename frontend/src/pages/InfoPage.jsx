@@ -8,7 +8,7 @@ const PAGES = {
     sections: [
       ["What we collect", "Your name, email, optional phone number and location, the text extracted from resumes you upload, and the skills, education and experience you add to your profile."],
       ["How we use it", "Resume text and skills are used only to calculate job match scores and explain recommendations. We do not sell or share your data."],
-      ["Who can see it", "Recruiters can screen your latest resume only if you apply for their job or keep \"Make my profile visible to recruiters\" turned on in Settings."],
+      ["Who can see it", "Recruiters cannot browse candidates. A recruiter sees your resume only when you apply to one of their jobs, and only for that job. Withdrawing the application removes their access."],
       ["Files", "Uploaded files are not stored. Only the extracted text is saved in the system database."],
       ["Deleting your data", "You can permanently delete your account and all related data from Settings at any time."],
       ["Academic project", "CareerMatch AI is a university final year project (Group 06). Please do not upload real confidential documents during testing."],

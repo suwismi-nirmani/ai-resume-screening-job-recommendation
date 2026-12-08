@@ -170,6 +170,7 @@ export default function DashboardPage() {
 
                 <MatchScore
                   score={job.final_score}
+                  level={job.match_level}
                   label={job.match_label}
                   size={56}
                 />

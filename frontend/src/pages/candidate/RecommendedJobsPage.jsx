@@ -105,7 +105,7 @@ export default function RecommendedJobsPage() {
                   <JobMeta job={job} />
                 </div>
 
-                <MatchScore score={job.final_score} label={job.match_label} />
+                <MatchScore score={job.final_score} label={job.match_label} level={job.match_level} />
 
                 <div className="job-actions">
                   <SaveButton

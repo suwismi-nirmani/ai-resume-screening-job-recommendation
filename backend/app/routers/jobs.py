@@ -27,7 +27,13 @@ def list_jobs(
             match = scores.get(job["id"])
             job["final_score"] = match["final_score"] if match else None
             job["match_label"] = match["match_label"] if match else None
+            job["match_level"] = match["match_level"] if match else None
+            job["match_rank"] = match["rank"] if match else None
             job["saved"] = job["id"] in saved
+
+        # Show the best matches first, in the same order as Recommended Jobs.
+        if scores:
+            jobs.sort(key=lambda job: job["match_rank"] or len(scores) + 1)
 
     return jobs
 

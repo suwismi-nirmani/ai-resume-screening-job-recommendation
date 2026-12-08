@@ -6,6 +6,8 @@
 
 ** Final Match Score = 0.60 × Text Similarity + 0.40 × Skill Match **
 
+Match label (decided by the final score only): Strong Match 55% or more, Good Match 40% or more, Partial Match 20% or more, Low Match below 20%.
+
 --Team--
 
 1) I.S. Nirmani - Project Lead & Backend - feature/backend
@@ -78,7 +80,7 @@ The login page has Candidate demo and Recruiter demo buttons that fill these in.
 **Tests and evaluation
 
 cd backend
-python -m pytest                  # 138 automated tests
+python -m pytest                  # 167 automated tests
 python -m evaluation.evaluate     # recommendation metrics and label accuracy
 
 --Recommendation quality--
@@ -94,8 +96,8 @@ Label accuracy
 Label	       Relevant jobs	Not relevant jobs	Precision
 Strong Match	21	               0	            100%
 Good Match	    3	               4	            43%
-Partial Match	9              	   25	            26%
-Low Match	    0	               298	            0%
+Partial Match	9              	   26	            26%
+Low Match	    0	               297	            0%
 
 
 

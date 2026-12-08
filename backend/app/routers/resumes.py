@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from .. import db
 from ..extraction import MAX_FILE_SIZE, extract_resume_text
-from ..matching import MODEL_VERSION, compute_skill_match, rank_jobs
+from ..matching import MODEL_VERSION, rank_jobs
 from ..nlp import extract_skills, normalize_skills
 from ..schemas import SkillsIn
 from ..security import get_current_user
@@ -116,11 +116,21 @@ def match_resume(resume_id: int, user: dict = Depends(get_current_user)):
 
 @router.get("/{resume_id}/matches")
 def read_matches(resume_id: int, user: dict = Depends(get_current_user)):
+    """
+    Scores are recalculated on every request (and the stored copy is
+    refreshed), so they always reflect the current resume skills, profile
+    skills and active jobs. A stored score is never shown on its own.
+    """
     resume = _owned_resume(resume_id, user)
-    results = db.get_match_results(resume_id)
-
-    # Matched and missing skills are not stored, so rebuild them.
-    for result in results:
-        result.update(compute_skill_match(skills_for_resume(resume), result["required_skills"]))
-
-    return {"resume_id": resume_id, "job_count": len(results), "results": results}
+    results = rank_jobs(
+        resume_text=resume["extracted_text"],
+        resume_skills=skills_for_resume(resume),
+        jobs=db.get_active_jobs(),
+    )
+    db.save_match_results(resume_id=resume_id, results=results, model_version=MODEL_VERSION)
+    return {
+        "resume_id": resume_id,
+        "model_version": MODEL_VERSION,
+        "job_count": len(results),
+        "results": results,
+    }

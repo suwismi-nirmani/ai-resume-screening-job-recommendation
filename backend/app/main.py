@@ -39,6 +39,18 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def no_cache_for_api(request, call_next):
+    """
+    Match scores change when a resume, profile skills or jobs change, so the
+    browser must never reuse an old /api response.
+    """
+    response = await call_next(request)
+    if request.url.path.startswith("/api"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/", tags=["Health"])
 def home():
     return {"message": "CareerMatch AI backend is running"}

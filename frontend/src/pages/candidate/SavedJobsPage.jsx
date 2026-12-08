@@ -107,6 +107,7 @@ export default function SavedJobsPage() {
             <div className="saved-score">
               <MatchScore
                 score={job.final_score}
+                level={job.match_level}
                 label={job.match_label || (job.active ? null : "Job closed")}
               />
               <span className="muted small">

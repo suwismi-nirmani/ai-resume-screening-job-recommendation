@@ -26,20 +26,22 @@ import {
 import { formatDate, scoreTone } from "../../utils/format.js";
 import { SaveButton } from "./RecommendedJobsPage.jsx";
 
-// The message follows the match level, which the backend decides from BOTH
-// parts of the score. It describes the match only; it never predicts hiring.
+// The message follows the match level, which the backend decides from the
+// final score (Strong 55+, Good 40+, Partial 20+, Low below 20). It describes
+// the match only; it never predicts hiring. The reasons below the breakdown
+// say which skills and content made up the score.
 const MATCH_MESSAGES = {
   candidate: {
-    strong: "Your resume and skills closely match this job: most required skills are present and the content is similar.",
-    good: "Your resume is a good match for this job. Adding the missing skills could make it stronger.",
-    partial: "Your resume partly matches this job. Review the missing skills before applying.",
-    low: "Your resume has little overlap with this job's requirements.",
+    strong: "Strong match (score 55% or higher): your resume fits this job well.",
+    good: "Good match (score 40–54.99%): your resume fits this job. Adding the missing skills could raise the score.",
+    partial: "Partial match (score 20–39.99%): your resume partly fits this job. Review the missing skills before applying.",
+    low: "Low match (score below 20%): your resume has little overlap with this job.",
   },
   recruiter: {
-    strong: "Strong match: the resume covers most required skills and is similar to the job description.",
-    good: "Good match: worth reviewing. Check the missing skills.",
-    partial: "Partial match: the resume covers some of the requirements.",
-    low: "Low match: the resume has little overlap with this job.",
+    strong: "Strong match (score 55% or higher): the resume fits this job well.",
+    good: "Good match (score 40–54.99%): worth reviewing. Check the missing skills.",
+    partial: "Partial match (score 20–39.99%): the resume covers some of the requirements.",
+    low: "Low match (score below 20%): the resume has little overlap with this job.",
   },
 };
 

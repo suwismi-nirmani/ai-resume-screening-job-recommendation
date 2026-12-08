@@ -216,6 +216,7 @@ export default function CategoryJobsPage() {
                     job.final_score !== undefined && (
                       <span className="mini-score" title={job.match_label}>
                         <ScoreRing
+                          level={job.match_level}
                           score={job.final_score}
                           size={40}
                           stroke={4}

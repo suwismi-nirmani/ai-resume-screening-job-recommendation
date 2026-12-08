@@ -7,13 +7,15 @@ import { Alert, Field, Modal, PageHeader } from "../components/ui.jsx";
 const FAQS = [
   ["How do I create an account?", "Click Get Started on the home page, fill in your name, email and password, choose Candidate or Recruiter, and agree to the terms."],
   ["How do I upload or update my resume?", "Open Upload Resume and drag in a PDF or TXT file (up to 5 MB). Uploading a new file replaces the old one for matching."],
-  ["How is my match score calculated?", "Final score = 60% text similarity (TF-IDF and cosine similarity between your resume and the job description) + 40% skill match (the share of the job's required skills you have)."],
+  ["How is my match score calculated?", "Final score = 60% text similarity (TF-IDF and cosine similarity between your resume and the job description) + 40% skill match (the share of the job's required skills you have). The label follows the final score: Strong Match 55% or more, Good Match 40% or more, Partial Match 20% or more, otherwise Low Match."],
+  ["Can I fix a skill that was detected wrongly?", "Yes. After uploading, review the detected skills on the Upload Resume page, remove any that are wrong and click Save skills. Your recommendations and recruiter screening both use the corrected list."],
+  ["Do my scores change when I update my skills?", "Yes. Scores are recalculated every time you open a page, so new profile or resume skills are used straight away."],
   ["How do I apply for a job?", "Open a job from Recommended Jobs, click Apply Now, check your details, optionally add a cover letter, and click Submit Application."],
   ["Can I edit or delete my application?", "You can withdraw an application from Application History while it is still Under Review. To change it, withdraw and apply again."],
   ["Why is my application under review?", "The recruiter has not made a decision yet. The status changes to Shortlisted or Rejected once they review it."],
   ["How will I know if my application is rejected?", "The status in Application History changes to Rejected, and you will see a notification under the bell icon."],
   ["How do I update my profile information?", "Go to My Profile and use the Edit buttons on each section. Skills you add there are used in matching too."],
-  ["Is my personal information safe?", "Passwords are hashed, uploaded files are not stored (only extracted text), and recruiters only see your resume if you apply or make your profile visible. You can delete your account in Settings."],
+  ["Is my personal information safe?", "Passwords are hashed, uploaded files are not stored (only extracted text), and recruiters only see your resume when you apply to one of their jobs. You can delete your account in Settings."],
 ];
 
 const RESOURCES = {

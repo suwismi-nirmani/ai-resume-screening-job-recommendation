@@ -62,7 +62,13 @@ async function request(path, { method = "GET", body, form } = {}) {
 
   let response;
   try {
-    response = await fetch(`${BASE_URL}${path}`, { method, headers, body: payload });
+    response = await fetch(`${BASE_URL}${path}`, {
+      method,
+      headers,
+      body: payload,
+      // Scores change when skills or jobs change: never reuse a cached reply.
+      cache: "no-store",
+    });
   } catch {
     throw new ApiError("Cannot reach the server. Is the backend running on port 8000?", 0);
   }

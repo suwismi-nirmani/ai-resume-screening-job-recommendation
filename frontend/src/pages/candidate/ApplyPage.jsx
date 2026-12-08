@@ -261,10 +261,10 @@ export default function ApplyPage() {
 
             {job.match && (
               <div className="summary-score">
-                <ScoreRing score={job.match.final_score} size={80} />
+                <ScoreRing score={job.match.final_score} level={job.match.match_level} size={80} />
                 <div>
                   <span className="match-score-title">Your Match Score</span>
-                  <span className={`match-label big tone-${scoreTone(job.match.final_score)}`}>
+                  <span className={`match-label big tone-${scoreTone(job.match.final_score, job.match.match_level)}`}>
                     {job.match.match_label}
                   </span>
                 </div>

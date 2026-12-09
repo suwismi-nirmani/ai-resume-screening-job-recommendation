@@ -3,6 +3,7 @@ import { FiBookOpen, FiChevronDown, FiChevronRight, FiMail, FiSearch } from "rea
 
 import { api } from "../api.js";
 import { Alert, Field, Modal, PageHeader } from "../components/ui.jsx";
+import { SUPPORT_LIMITS, cleanSupportText, lengthError } from "../utils/limits.js";
 
 const FAQS = [
   ["How do I create an account?", "Click Get Started on the home page, fill in your name, email and password, choose Candidate or Recruiter, and agree to the terms."],
@@ -55,16 +56,33 @@ const RESOURCES = {
 function ContactModal({ onClose }) {
   const [form, setForm] = useState({ subject: "", message: "" });
   const [status, setStatus] = useState({});
+  const [sending, setSending] = useState(false);
   const update = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
+
+  // Count characters the same way as the backend: without leading and
+  // trailing spaces.
+  const count = (field) => cleanSupportText(field, form[field]).length;
+  const errors = { subject: lengthError("subject", form.subject), message: lengthError("message", form.message) };
 
   const submit = async (event) => {
     event.preventDefault();
+    const firstError = errors.subject || errors.message;
+    if (firstError) {
+      setStatus({ error: firstError });
+      return;
+    }
+    setSending(true);
     try {
-      const response = await api.contactSupport(form);
+      const response = await api.contactSupport({
+        subject: cleanSupportText("subject", form.subject),
+        message: cleanSupportText("message", form.message),
+      });
       setStatus({ success: response.message });
       setForm({ subject: "", message: "" });
     } catch (err) {
       setStatus({ error: err.message });
+    } finally {
+      setSending(false);
     }
   };
 
@@ -73,13 +91,42 @@ function ContactModal({ onClose }) {
       <form onSubmit={submit}>
         <Alert>{status.error}</Alert>
         <Alert type="success">{status.success}</Alert>
-        <Field label="Subject">{(id) => <input id={id} value={form.subject} onChange={update("subject")} minLength={3} required />}</Field>
-        <Field label="Message" hint="At least 10 characters.">
-          {(id) => <textarea id={id} rows={5} value={form.message} onChange={update("message")} minLength={10} maxLength={2000} required />}
+        <Field
+          label="Subject"
+          hint={`${SUPPORT_LIMITS.subject.min}–${SUPPORT_LIMITS.subject.max} characters · ${count("subject")}/${SUPPORT_LIMITS.subject.max}`}
+        >
+          {(id) => (
+            <input
+              id={id}
+              value={form.subject}
+              onChange={update("subject")}
+              maxLength={SUPPORT_LIMITS.subject.max + 20}
+              aria-invalid={Boolean(form.subject) && Boolean(errors.subject)}
+              required
+            />
+          )}
+        </Field>
+        <Field
+          label="Message"
+          hint={`${SUPPORT_LIMITS.message.min}–${SUPPORT_LIMITS.message.max} characters · ${count("message")}/${SUPPORT_LIMITS.message.max}`}
+        >
+          {(id) => (
+            <textarea
+              id={id}
+              rows={5}
+              value={form.message}
+              onChange={update("message")}
+              maxLength={SUPPORT_LIMITS.message.max + 200}
+              aria-invalid={Boolean(form.message) && Boolean(errors.message)}
+              required
+            />
+          )}
         </Field>
         <div className="form-actions">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Close</button>
-          <button type="submit" className="btn btn-primary">Send Message</button>
+          <button type="submit" className="btn btn-primary" disabled={sending || Boolean(errors.subject || errors.message)}>
+            {sending ? "Sending…" : "Send Message"}
+          </button>
         </div>
       </form>
     </Modal>

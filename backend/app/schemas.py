@@ -163,6 +163,31 @@ class ScreenIn(BaseModel):
 
 # ---------- Support ----------
 
+# The same limits are used by the Contact Support form (frontend/src/utils/limits.js).
+# Lengths are counted AFTER removing spaces at the start and end, on both sides.
+SUPPORT_SUBJECT = (3, 150)
+SUPPORT_MESSAGE = (10, 2000)
+
+
+def _length_between(value: str, limits: tuple[int, int], name: str) -> str:
+    low, high = limits
+    if not low <= len(value) <= high:
+        raise ValueError(f"{name} must be {low}–{high} characters (you entered {len(value)}).")
+    return value
+
+
 class SupportMessageIn(StrippedModel):
-    subject: str = Field(min_length=3, max_length=150)
-    message: str = Field(min_length=10, max_length=2000)
+    subject: str
+    message: str
+
+    @field_validator("subject")
+    @classmethod
+    def check_subject(cls, value: str) -> str:
+        return _length_between(value, SUPPORT_SUBJECT, "Subject")
+
+    @field_validator("message")
+    @classmethod
+    def check_message(cls, value: str) -> str:
+        # Several blank lines count as one, so the length matches what is shown.
+        value = re.sub(r"\n{3,}", "\n\n", value)
+        return _length_between(value, SUPPORT_MESSAGE, "Message")

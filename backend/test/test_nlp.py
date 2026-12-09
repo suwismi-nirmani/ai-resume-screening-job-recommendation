@@ -121,3 +121,47 @@ def test_real_leadership_and_communication_still_detected():
     skills = extract_skills("Strong communication and leadership skills.")
     assert "communication" in skills and "leadership" in skills
 
+
+# ---------- Round 3: negative statements in any wording ----------
+
+@pytest.mark.parametrize("text", [
+    "I don't know Java.", "I do not have experience in AWS.", "I lack experience in Kubernetes.",
+    "Lacking knowledge of React.", "I haven't used MongoDB.", "I have not used Docker yet.",
+    "Have no hands-on experience with AWS.", "Never worked on React projects.",
+    "Java: No experience", "Docker (not used)", "Kubernetes - not yet learned.",
+    "I cannot code in Java.", "I can\u2019t write Java code.", "No prior exposure to Kubernetes.",
+    "I have zero experience in TensorFlow.", "Skills I don't have: Java",
+    "I do not know how to use Excel.", "I'm not good at Java.", "Has not used Selenium.",
+    "No professional experience in Machine Learning.",
+    "No exposure to cloud platforms such as AWS or Azure.",
+])
+def test_negative_statements_give_no_skill(text):
+    assert extract_skills(text) == []
+
+
+@pytest.mark.parametrize("text, skills", [
+    ("I have not worked with Java, but I know Python.", {"python"}),
+    ("No experience with Java; developed REST APIs in Python.", {"python", "rest api"}),
+    ("Python: 3 years, Java: no experience.", {"python"}),
+    ("Docker (used daily), Kubernetes (not used)", {"docker"}),
+    ("Reduced downtime with no data loss using Docker and AWS.", {"docker", "aws"}),
+    ("Developed a no-code tool with Python.", {"python"}),
+    ("Not only Python but also Java.", {"python", "java"}),
+])
+def test_real_skills_next_to_negations_are_kept(text, skills):
+    assert set(extract_skills(text)) == skills
+
+
+# ---------- Round 3: typed skills match however they are written ----------
+
+@pytest.mark.parametrize("typed, canonical", [
+    ("Node JS", "node.js"), ("NodeJS", "node.js"), ("React JS", "react"), ("Java Script", "javascript"),
+    ("Python 3", "python"), ("Python3", "python"), ("Git Hub", "github"),
+    ("Machine-Learning", "machine learning"), ("Postgres SQL", "postgresql"),
+    ("Docker containers", "docker"), ("AWS Cloud", "aws"), ("Communication Skills", "communication"),
+    ("Selenium WebDriver", "selenium"), ("MySQL Database", "mysql"), ("C Sharp", "c#"),
+    ("TS", "typescript"), ("Unit Test", "unit testing"), ("CI CD", "ci/cd"), ("Bootstrap", "bootstrap"),
+])
+def test_typed_skill_spellings(typed, canonical):
+    assert normalize_skill(typed) == canonical
+

@@ -94,3 +94,22 @@ def test_job_lists_are_ranked_by_match(client, candidate, upload_resume):
     assert scores == sorted(scores, reverse=True)
     top = client.get("/api/recommendations?limit=5", headers=candidate).json()["results"]
     assert [job["id"] for job in jobs[:5]] == [job["job_id"] for job in top]
+
+
+def test_profile_skill_typed_differently_still_changes_score(client, candidate, upload_resume):
+    """Round 3 bug: "Node JS" typed on the profile did not match the job's
+    "node.js", so the score did not change even after a page refresh."""
+    upload_resume(candidate, content=RESUME)
+    jobs = client.get("/api/jobs", headers=candidate).json()
+    job = next(j for j in jobs if "node.js" in j["required_skills"])
+    before = job_score(client, candidate, job["id"])
+    assert "node.js" in before["missing_skills"]
+
+    client.put("/api/profile/skills", headers=candidate, json={"skills": ["Node JS", "Express JS"]})
+
+    for _ in range(2):  # first view and a page refresh give the same new score
+        after = job_score(client, candidate, job["id"])
+        assert after["final_score"] > before["final_score"]
+        assert "node.js" in after["matched_skills"]
+    profile = client.get("/api/profile", headers=candidate).json()
+    assert "node.js" in profile["skills"] and "express.js" in profile["skills"]

@@ -1,3 +1,8 @@
+# The router allows every user to access active jobs, search through them, filter them, 
+# and open the details of any job. In the case of an authenticated candidate, 
+# the job will also contain match score, label, and color, whether or not it is saved, 
+# and whether or not the candidate has applied to it.
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .. import db
@@ -7,6 +12,7 @@ from ..services import scores_by_job
 
 router = APIRouter(prefix="/api/jobs", tags=["Jobs"])
 
+# list jobs ----
 
 @router.get("")
 def list_jobs(
@@ -52,6 +58,7 @@ def list_categories():
         for slug, name in CATEGORIES.items()
     ]
 
+# job details -----
 
 @router.get("/{job_id}")
 def read_job(job_id: int, user: dict | None = Depends(get_optional_user)):

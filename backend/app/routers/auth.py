@@ -1,4 +1,6 @@
-import sqlite3
+# Login and account handling (sign up, login, logout, current user),stores passwords as PBKDF2 hashes.
+
+import sqlite3  # use to find database errors, when email is already exist
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials

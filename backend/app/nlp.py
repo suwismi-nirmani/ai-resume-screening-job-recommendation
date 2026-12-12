@@ -1,4 +1,7 @@
+
 import re
+
+# skill dictionary
 
 SKILL_ALIASES = {
     # Programming languages

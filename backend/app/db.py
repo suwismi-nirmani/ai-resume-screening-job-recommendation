@@ -1,8 +1,17 @@
+# database layer: connects to **SQLite** , creates all the tables, 
+# upgrades older databases, 
+# provides helper functions that the routers use to read and save resumes, jobs, skills
+#  and match results.
+
+# Imports 
+
 import sqlite3
 import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
+
+# database location
 
 DATABASE_PATH = Path(
     os.getenv(
@@ -27,6 +36,8 @@ def get_connection():
         raise
     finally:
         connection.close()
+
+# SCHEMA creates 12 tables. 
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -147,7 +158,7 @@ CREATE TABLE IF NOT EXISTS support_messages (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
-
+# Upgrading older databases
 
 EXTRA_COLUMNS = {
     "resumes": {
@@ -167,6 +178,8 @@ EXTRA_COLUMNS = {
         "recruiter_id": "INTEGER REFERENCES users(id) ON DELETE SET NULL",
     },
 }
+
+# 5 fixed job categories.
 
 CATEGORIES = {
     "software-development": "Software Development",
@@ -191,7 +204,6 @@ def _add_missing_columns(connection):
                     f"ALTER TABLE {table} ADD COLUMN {name} {safe_definition}"
                 )
 
-
 def init_db():
     with get_connection() as connection:
         connection.executescript(SCHEMA)
@@ -204,7 +216,8 @@ def init_db():
         )
 
 
-# ---------- Row helpers ----------
+# Row helpers ----------
+# removes the password hash, so it is never sent to the frontend.
 
 def user_from_row(row) -> dict | None:
     if row is None:
@@ -228,6 +241,7 @@ def job_from_row(row) -> dict | None:
         job["category_name"] = CATEGORIES.get(job["category"], job["category"])
     return job
 
+# Turns the stored skills JSON back into a list.
 
 def resume_from_row(row) -> dict | None:
     if row is None:
@@ -236,8 +250,9 @@ def resume_from_row(row) -> dict | None:
     resume["skills"] = json.loads(resume["skills"])
     return resume
 
-
-# ---------- Resumes ----------
+# Use by the routers
+# ------- resumes----------
+# Saves a new resume and returns its new ID
 
 def save_resume(filename, extracted_text, skills, user_id=None):
     with get_connection() as connection:
@@ -250,6 +265,7 @@ def save_resume(filename, extracted_text, skills, user_id=None):
         )
         return cursor.lastrowid
 
+# Gets one resume. Ownership is checked in the routers, not here.
 
 def get_resume(resume_id):
     with get_connection() as connection:
@@ -259,6 +275,7 @@ def get_resume(resume_id):
         ).fetchone()
     return resume_from_row(row)
 
+# Gets the user's newest resume; used for recommendations and applications.
 
 def get_latest_resume(user_id):
     with get_connection() as connection:
@@ -296,6 +313,7 @@ def get_active_jobs(category=None, query=None):
 
     return [job_from_row(row) for row in rows]
 
+# Gets one job (active or not). Visibility rules in the routers.
 
 def get_job(job_id):
     with get_connection() as connection:
@@ -308,6 +326,8 @@ def get_job(job_id):
 
 # ---------- Profile skills ----------
 
+# The user's profile skills, alphabetically
+
 def get_user_skills(user_id) -> list[str]:
     with get_connection() as connection:
         rows = connection.execute(
@@ -318,6 +338,8 @@ def get_user_skills(user_id) -> list[str]:
 
 
 # ---------- Match results ----------
+
+# Replaces stored results for a resume:
 
 def save_match_results(resume_id, results, model_version):
     """Replace any earlier results for this resume with the new ones."""
@@ -348,6 +370,7 @@ def save_match_results(resume_id, results, model_version):
             ],
         )
 
+# Reads stored results, highest score first, and adds a rank (1, 2, 3 …) with enumerate
 
 def get_match_results(resume_id):
     """Saved results for a resume, highest final score first."""

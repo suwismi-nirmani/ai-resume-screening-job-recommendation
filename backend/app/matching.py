@@ -36,7 +36,7 @@ def build_job_text(job: dict) -> str:
     return " ".join(part for part in parts if part)
 
 
-# Match labels are decided by the FINAL SCORE ONLY, so a label always
+# Match labels decided by the FINAL SCORE ONLY, so a label always
 # reflects the score the user sees: a higher score never gets a lower label,
 # and the labels follow the ranking order.
 #

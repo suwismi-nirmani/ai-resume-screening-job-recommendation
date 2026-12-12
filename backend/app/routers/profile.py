@@ -1,3 +1,8 @@
+# The router provides a logged-in user with the opportunity to view and edit their profile. 
+# Users have the possibility of adding, editing, or deleting records about education and experience, 
+# changing their skill set, changing the password and deleting the account. 
+# All changes are reflected on the updated profile with the completion percentage.
+
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,6 +22,7 @@ from ..services import resume_summary
 
 router = APIRouter(prefix="/api/profile", tags=["Profile"])
 
+# builds the profile
 
 def _profile(user_id: int) -> dict:
     with db.get_connection() as connection:
@@ -59,6 +65,7 @@ def _profile(user_id: int) -> dict:
         "completion": round(sum(checks) / len(checks) * 100),
     }
 
+# View and update the profile
 
 @router.get("")
 def read_profile(user: dict = Depends(get_current_user)):
@@ -84,7 +91,7 @@ def update_profile(body: ProfileUpdate, user: dict = Depends(get_current_user)):
     return _profile(user["id"])
 
 
-# ---------- Education ----------
+# Education ----------
 
 @router.post("/education", status_code=201)
 def add_education(body: EducationIn, user: dict = Depends(get_current_user)):
@@ -125,7 +132,7 @@ def delete_education(education_id: int, user: dict = Depends(get_current_user)):
     return _profile(user["id"])
 
 
-# ---------- Experience ----------
+# Experience ----------
 
 @router.post("/experience", status_code=201)
 def add_experience(body: ExperienceIn, user: dict = Depends(get_current_user)):
@@ -167,7 +174,7 @@ def delete_experience(experience_id: int, user: dict = Depends(get_current_user)
     return _profile(user["id"])
 
 
-# ---------- Skills ----------
+# Skills ----------
 
 @router.put("/skills")
 def replace_skills(body: SkillsIn, user: dict = Depends(get_current_user)):
@@ -189,7 +196,7 @@ def replace_skills(body: SkillsIn, user: dict = Depends(get_current_user)):
     return _profile(user["id"])
 
 
-# ---------- Settings ----------
+# Settings ----------
 
 @router.put("/password")
 def change_password(body: PasswordChange, user: dict = Depends(get_current_user)):

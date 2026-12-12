@@ -1,3 +1,6 @@
+#handles the Contact Support form on the Help & Support page,
+#  where a logged-in user sends a message to the support team.
+
 from fastapi import APIRouter, Depends
 
 from .. import db

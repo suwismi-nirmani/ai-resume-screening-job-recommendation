@@ -38,7 +38,7 @@ def _job_values(body: JobIn) -> tuple:
     )
 
 
-# ---------- Dashboard ----------
+# Dashboard ----------
 
 @router.get("/stats")
 def stats(recruiter: dict = Depends(require_recruiter)):
@@ -59,7 +59,7 @@ def stats(recruiter: dict = Depends(require_recruiter)):
     return dict(row)
 
 
-# ---------- Jobs (FR-06) ----------
+# Jobs management(FR-06) ----------
 
 @router.get("/jobs")
 def list_my_jobs(recruiter: dict = Depends(require_recruiter)):
@@ -128,12 +128,11 @@ def set_job_status(job_id: int, body: JobStatusIn, recruiter: dict = Depends(req
     return db.get_job(job_id)
 
 
-# ---------- Screening (FR-12) ----------
+#  Screening and the privacy rule (FR-12)----------
 #
 # Privacy rule: a recruiter can only see or screen
-#   1. resumes the recruiter uploaded themselves (any of their own jobs), and
-#   2. the resume a candidate attached when APPLYING to one of the
-#      recruiter's jobs, and only against the job(s) that candidate applied to.
+#   1. resumes they uploaded themselves, against any of their own jobs.
+#   2. the resume a candidate attached when applying to one of their jobs, and only against that job.
 # Candidates who did not apply are never visible, and access ends when the
 # candidate withdraws the application or deletes their account.
 
@@ -284,7 +283,7 @@ def list_screenings(recruiter: dict = Depends(require_recruiter)):
     return history
 
 
-# ---------- Applications ----------
+# Applications ----------
 
 @router.get("/applications")
 def list_applications(

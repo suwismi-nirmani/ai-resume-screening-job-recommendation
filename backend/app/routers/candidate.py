@@ -1,3 +1,9 @@
+# gives candidates their ranked job recommendations, lets them save and unsave jobs, 
+# apply for a job with their latest resume, see their applications with current match scores, 
+# and withdraw an application.
+# only logged-in candidates can use it.
+
+# imports routers
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,7 +16,7 @@ from ..services import rank_for_candidate, resume_summary, scores_by_job
 router = APIRouter(prefix="/api", tags=["Candidate"])
 
 
-# ---------- Recommendations ----------
+# Job Recommendations ----------
 
 @router.get("/recommendations")
 def recommendations(
@@ -31,7 +37,7 @@ def recommendations(
     }
 
 
-# ---------- Saved jobs ----------
+# Saved jobs ----------
 
 def _saved_ids(user_id: int) -> set[int]:
     with db.get_connection() as connection:
@@ -101,7 +107,7 @@ def unsave_job(job_id: int, user: dict = Depends(require_candidate)):
     return {"job_id": job_id, "saved": False}
 
 
-# ---------- Applications ----------
+# List Applications-------
 
 @router.get("/applications")
 def list_applications(user: dict = Depends(require_candidate)):

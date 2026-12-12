@@ -1,4 +1,6 @@
-import json
+#holds the APIs for resumes:
+
+import json   #Store the skill list as JSON text in the database
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
@@ -12,6 +14,7 @@ from ..services import skills_for_resume
 
 router = APIRouter(prefix="/api/resumes", tags=["Resumes"])
 
+# Ownership check: returns the resume only if it belongs to the logged-in user.
 
 def _owned_resume(resume_id: int, user: dict) -> dict:
     resume = db.get_resume(resume_id)
@@ -19,6 +22,7 @@ def _owned_resume(resume_id: int, user: dict) -> dict:
         raise HTTPException(status_code=404, detail="Resume not found.")
     return resume
 
+#Upload a resume
 
 @router.post("")
 def upload_resume(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
@@ -47,6 +51,7 @@ def upload_resume(file: UploadFile = File(...), user: dict = Depends(get_current
         "skill_count": len(skills),
     }
 
+#Read resumes
 
 @router.get("")
 def list_my_resumes(user: dict = Depends(get_current_user)):

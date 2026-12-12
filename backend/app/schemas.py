@@ -1,4 +1,6 @@
 """Request bodies. Pydantic validates them and FastAPI returns 422 on bad input."""
+# defines the shape and rules of the data the frontend sends to the API: 
+# sign-up details, profile updates, a job post, an application, a support message, and so on.
 
 import re
 from typing import Literal
@@ -28,7 +30,7 @@ class StrippedModel(BaseModel):
         return _strip(value)
 
 
-# ---------- Auth ----------
+# Auth ----------
 
 class SignupRequest(StrippedModel):
     full_name: str = Field(min_length=2, max_length=100)
@@ -60,7 +62,7 @@ class LoginRequest(StrippedModel):
         return value.lower()
 
 
-# ---------- Profile ----------
+# Profile ----------
 
 class ProfileUpdate(StrippedModel):
     full_name: str = Field(min_length=2, max_length=100)
@@ -110,7 +112,7 @@ class DeleteAccount(BaseModel):
     password: str = Field(min_length=1)
 
 
-# ---------- Applications ----------
+# Applications ----------
 
 class ApplicationIn(StrippedModel):
     job_id: int
@@ -129,7 +131,7 @@ class ApplicationStatusIn(BaseModel):
     status: Literal["under_review", "shortlisted", "rejected"]
 
 
-# ---------- Recruiter ----------
+# Recruiter ----------
 
 class JobIn(StrippedModel):
     title: str = Field(min_length=2, max_length=120)
@@ -161,7 +163,7 @@ class ScreenIn(BaseModel):
     job_id: int
 
 
-# ---------- Support ----------
+# Support ----------
 
 # The same limits are used by the Contact Support form (frontend/src/utils/limits.js).
 # Lengths are counted AFTER removing spaces at the start and end, on both sides.

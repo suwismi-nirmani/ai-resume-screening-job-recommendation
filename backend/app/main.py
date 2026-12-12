@@ -1,3 +1,5 @@
+# creates the CareerMatch AI FastAPI app.
+
 import os
 from contextlib import asynccontextmanager
 
@@ -15,7 +17,7 @@ async def lifespan(app):
     seed_all()
     yield
 
-
+# Create the app
 app = FastAPI(
     title="CareerMatch AI",
     description="AI Resume Screening and Job Recommendation System (Group 06).",
@@ -23,9 +25,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# The React dev server runs on port 5173. In development Vite also proxies
-# /api to this server, so CORS mainly matters if the frontend is opened
-# from another origin.
+# allow the frontend to call the API
+
 allowed_origins = os.getenv(
     "FRONTEND_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
 ).split(",")
